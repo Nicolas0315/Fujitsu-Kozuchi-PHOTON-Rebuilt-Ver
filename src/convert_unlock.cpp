@@ -1316,7 +1316,7 @@ static std::vector<llama_token> tokenize(llama_model * model, const std::string 
 
 class Runtime {
 public:
-    explicit Runtime(json config, bool cuda = false, int gpu_layers = -1)
+    explicit Runtime(json config, bool cuda = false, int gpu_layers = -1, float prefix_scale = 1.0f)
         : manifest(std::move(config)), weights(fs::u8path(manifest.at("source").at("path").get<std::string>()),
                                                   manifest.at("format") == portable_format),
           model(load_checked(cuda, gpu_layers)) {
@@ -1329,7 +1329,7 @@ public:
             if (version != hiergen_format && version != portable_format) {
                 retrofit = std::make_unique<RetrofitHierarchy>(path, weights.width, description);
             } else {
-                learned = std::make_unique<LearnedHierarchy>(path, weights.width, description);
+                learned = std::make_unique<LearnedHierarchy>(path, weights.width, description, prefix_scale);
             }
         }
     }
@@ -1736,8 +1736,8 @@ static void tokenize_portable(const char * path) {
     }
 }
 
-static void run(json config, int budget, int threads, bool cuda) {
-    Runtime runtime(std::move(config), cuda);
+static void run(json config, int budget, int threads, bool cuda, float prefix_scale) {
+    Runtime runtime(std::move(config), cuda, -1, prefix_scale);
     const std::string text{std::istreambuf_iterator<char>(std::cin), {}};
     const auto prompt = tokenize(runtime.get(), text, llama_model_n_ctx_train(runtime.get()) - budget);
 
@@ -1999,13 +1999,20 @@ static int worker_main(int argc, char ** argv) {
             llama_backend_init();
             calibrate_portable(argv[2], argument(argv[3], 1, 256), device == "cuda");
             llama_backend_free();
-        } else if (argc == 5 && std::string(argv[1]) == "run-internal") {
+        } else if ((argc == 5 || argc == 6) && std::string(argv[1]) == "run-internal") {
+            float prefix_scale = 1.0f;
+            if (argc == 6) {
+                char * end = nullptr;
+                prefix_scale = std::strtof(argv[5], &end);
+                require(end != argv[5] && *end == '\0' && prefix_scale >= 0 && prefix_scale <= 1,
+                        "prefix scale must be finite and between 0 and 1");
+            }
             const std::string device = argv[4];
             require(device == "cpu" || device == "cuda" || device == "gpu", "invalid run device");
             any_gpu = device == "gpu";
             llama_backend_init();
             run(receive_bundle_config(), argument(argv[2], 1, 4096),
-                argument(argv[3], 1, 256), device != "cpu");
+                argument(argv[3], 1, 256), device != "cpu", prefix_scale);
             llama_backend_free();
         } else if (argc == 5 && std::string(argv[1]) == "serve-internal") {
             const std::string device = argv[4];

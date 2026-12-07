@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from bundle import inspect
 from calibration_data import encode_examples
-from converter import DEFAULT_WORKER, digest
+from converter import DEFAULT_WORKER, digest, prefix_scale
 
 
 def reading_cases():
@@ -62,6 +62,7 @@ def main():
     parser.add_argument("--llama-simple", required=True, type=Path)
     parser.add_argument("--worker", type=Path, default=DEFAULT_WORKER)
     parser.add_argument("--bundle-cache", type=Path, default=Path(".photon/bundles"))
+    parser.add_argument("--prefix-scale", type=prefix_scale, metavar="0..1", help="Attenuate the HierGen prefix")
     parser.add_argument("--suite", choices=("reading", "boundary"), default="reading",
                         help="Run the original reading cases or probe the first 64-token chunk transition")
     args = parser.parse_args()
@@ -77,6 +78,8 @@ def main():
         sys.executable, ROOT / "converter.py", "--worker", args.worker, "run", args.bundle,
         "--bundle-cache", args.bundle_cache, "--device", "cpu", "--max-tokens", "8",
     ]
+    if args.prefix_scale is not None:
+        hiergen.extend(["--prefix-scale", str(args.prefix_scale)])
     cases = reading_cases()
     if args.suite == "boundary":
         if header["runtime"]["hierarchy"]["chunk_size"] != 64:
@@ -95,7 +98,7 @@ def main():
         if args.suite == "boundary" and result["prompt_tokens"] != case["target_prompt_tokens"]:
             raise ValueError("runtime prompt length differs from the tokenized boundary case")
         print(json.dumps({
-            **case, "expected": expected, "prompt": prompt,
+            **case, "prefix_scale": 1.0 if args.prefix_scale is None else args.prefix_scale, "expected": expected, "prompt": prompt,
             "source_sha256": source_sha, "prompt_tokens": result["prompt_tokens"],
             "chunks": result["prefill_chunks"], "baseline": baseline_answer, "hiergen": result["text"],
             "hiergen_tokens": result["tokens"],
