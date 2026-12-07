@@ -163,6 +163,10 @@ py -3.12 .\shino-engine chat .\.photon\model.photon --device gpu
 
 ダウンロードにHugging Faceへのログインは不要です。実行用バックエンドは、[Linux CUDAセットアップ](CUDA.md)または上記のCPU手順でビルドしてください。モデルに実行ファイルは同梱していません。
 
+## 研究用テスト
+
+[6ビット回路の全入力テストと推論制御への応用候補](research/README.ja.md)
+
 ## ライセンス
 
 [PHOTON Rebuilt Noncommercial No-Fee License](LICENSE) は、このプロジェクト独自の実装に適用されます。非商用かつ無償の利用には期間・規模の上限がありません。原論文のPHOTON技術、llama.cpp、モデル重みにはそれぞれの条件が適用されます。
