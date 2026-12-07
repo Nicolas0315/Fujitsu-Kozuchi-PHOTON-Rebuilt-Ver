@@ -162,6 +162,19 @@ On first launch, the engine verifies the weights and extracts them to `.photon/b
 
 [PHOTON file format](PHOTON-FORMAT.md) · [CUDA runtime for JSON Lines applications](runtime/)
 
+## Measure the effect of the HierGen prefix
+
+For a controlled CPU experiment, run the boundary diagnostic at each scale using the same Qwen-Instruct GGUF, bundle, and llama-simple executable:
+
+```sh
+for scale in 0 0.25 0.5 1; do
+  python tests/reading_comparison.py model.gguf model.photon --llama-simple /path/to/llama-simple \
+    --suite boundary --prefix-scale "$scale" > "boundary-$scale.jsonl"
+done
+```
+
+The scale multiplies the embeddings supplied by the parent hierarchy at each transition. A scale of 1 reproduces normal inference. At 0, the prefix slots still consume positions and attention uses zero-valued input embeddings. Compare exact answers and first generated token IDs separately to distinguish answer recovery from a change in early stopping. For one prompt, use `python converter.py run model.photon --prefix-scale 0.5` with the prompt on stdin.
+
 ## Download a sample PHOTON model
 
 [Kiyo1130/Inkling2-mini-unlock-PHOTON](https://huggingface.co/Kiyo1130/Inkling2-mini-unlock-PHOTON)

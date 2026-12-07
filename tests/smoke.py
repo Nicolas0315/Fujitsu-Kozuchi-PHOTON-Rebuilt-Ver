@@ -168,6 +168,15 @@ def main():
             cases[architecture]=(source,sidecar,bundle)
             print(architecture,original["compatibility"],output["prefill_chunks"])
         source,_,bundle=cases["llama"]
+        # On this seeded fixture the first greedy token changes when the prefix is zeroed.
+        run_args=("run",bundle,"--max-tokens",4,"--bundle-cache",directory/"scale-cache")
+        default=json.loads(cmd(*run_args,input="The code is 10.").stdout)
+        unit=json.loads(cmd(*run_args,"--prefix-scale","1",input="The code is 10.").stdout)
+        zero=json.loads(cmd(*run_args,"--prefix-scale","0",input="The code is 10.").stdout)
+        assert unit["tokens"]==default["tokens"] and zero["tokens"][0]!=default["tokens"][0]
+        assert zero["prefill_chunks"]==default["prefill_chunks"]>0
+        for invalid_scale in ("nan","inf","-0.1","1.1"):
+            assert "prefix scale" in cmd(*run_args,"--prefix-scale",invalid_scale,success=False).stderr
         split=directory/"split"
         split.mkdir()
         model(split/"split.gguf","llama",split=True)

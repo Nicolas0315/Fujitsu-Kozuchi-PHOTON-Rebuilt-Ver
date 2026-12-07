@@ -4,7 +4,7 @@
 // weights, while their KV states and their attention spans are independent.
 class LearnedHierarchy {
 public:
-    LearnedHierarchy(const fs::path & path, int width, const json & description) : width(width) {
+    LearnedHierarchy(const fs::path & path, int width, const json & description, float prefix_scale = 1.0f) : width(width) {
         std::ifstream file(path, std::ios::binary);
         require(bool(file), "could not open the learned PHOTON weights");
         std::unique_ptr<gguf_context, decltype(&gguf_free)> header(
@@ -71,6 +71,7 @@ public:
             salience = read("photon.salience", width);
         }
         scale = read("photon.embedding_rms", 1).front();
+        prefix_rms_scale = scale * prefix_scale;
         require(scale > 0 &&
                     std::abs(std::accumulate(chunk_weights.begin(), chunk_weights.end(), 0.0) - 1.0) < 1e-4 &&
                     std::all_of(chunk_weights.begin(), chunk_weights.end(), [](float value) { return value >= 0; }),
@@ -123,7 +124,7 @@ public:
         for (int i = 0; i < prefix; ++i) {
             for (int j = 0; j < width; ++j) {
                 const int k = i * width + j;
-                rows[i][j] = scale * (parent[j] * converter_gate[k] + expanded[k] + converter_bias[k]);
+                rows[i][j] = prefix_rms_scale * (parent[j] * converter_gate[k] + expanded[k] + converter_bias[k]);
             }
         }
         return rows;
@@ -157,6 +158,7 @@ private:
     int width;
     int rank = 0;
     float scale = 0.0f;
+    float prefix_rms_scale = 0.0f;
     std::vector<float> chunk_weights, chunk_down, chunk_up, salience;
     std::vector<float> converter_down, converter_up, converter_gate, converter_bias;
 };
