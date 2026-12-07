@@ -1,8 +1,10 @@
 """PHOTON v1 single-file container."""
+from contextlib import contextmanager
 import hashlib
 import json
 import os
 from pathlib import Path
+import stat
 import struct
 import tempfile
 
@@ -121,8 +123,9 @@ def inspect(stream):
     return header,start,sha(raw)
 
 
-def resolve(bundle,cache):
-    from converter import digest
+@contextmanager
+def verified_runtime(bundle,cache):
+    """Keep independently verified, per-run copies alive until the worker exits."""
     if bundle.suffix.lower()!=".photon":
         raise ValueError("runtime input must be a .photon file")
     with bundle.open("rb") as stream:
@@ -142,13 +145,20 @@ def resolve(bundle,cache):
                 except OSError:
                     if not folder.is_dir():
                         raise
-                else:
-                    return runtime_config(header,folder)
+    with tempfile.TemporaryDirectory(prefix="photon-runtime-") as temporary:
+        snapshot=Path(temporary)
         for entry in header["entries"]:
-            path=folder/entry["name"]
-            if path.stat().st_size!=entry["size"] or digest(path)!=entry["sha256"]:
-                raise ValueError(f"cached PHOTON payload fingerprint mismatch: {path.name}")
-    return runtime_config(header,folder)
+            name=entry["name"]
+            flags=os.O_RDONLY | getattr(os,"O_BINARY",0) | getattr(os,"O_NONBLOCK",0)
+            with os.fdopen(os.open(folder/name,flags),"rb") as source, (snapshot/name).open("xb") as destination:
+                info=os.fstat(source.fileno())
+                if not stat.S_ISREG(info.st_mode) or info.st_size!=entry["size"]:
+                    raise ValueError(f"cached PHOTON payload fingerprint mismatch: {name}")
+                try:
+                    copy_verified(source,destination,entry["size"],entry["sha256"])
+                except ValueError as error:
+                    raise ValueError(f"cached PHOTON payload fingerprint mismatch: {name}") from error
+        yield runtime_config(header,snapshot)
 
 
 def runtime_config(header,folder):

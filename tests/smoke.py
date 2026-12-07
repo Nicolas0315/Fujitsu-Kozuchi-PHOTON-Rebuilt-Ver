@@ -11,7 +11,7 @@ import numpy as np
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 from converter import digest
-from bundle import MAGIC, inspect
+from bundle import MAGIC, inspect, verified_runtime
 
 
 def write(writer):
@@ -161,8 +161,22 @@ def main():
                 text=True,capture_output=True,timeout=20)
             assert damaged.returncode!=0 and "fingerprint mismatch" in damaged.stderr
             cached=next(cache.glob("*/base.gguf"))
-            with cached.open("ab") as stream:
-                stream.write(b"corrupt")
+            # Evict the cache entry while a reader is alive. Both worker inputs
+            # remain independently readable until the runtime context exits.
+            evicted=case/"evicted"
+            with verified_runtime(packed,cache) as config:
+                base=Path(config["source"]["path"])
+                weights=Path(config["hierarchy"]["weights"])
+                assert base.parent==weights.parent and not base.is_relative_to(cache)
+                cached.parent.rename(evicted)
+                assert digest(base)==config["hierarchy"]["source_sha256"]
+                assert digest(weights)==config["hierarchy"]["weights_sha256"]
+            assert not base.parent.exists()
+            evicted.rename(cached.parent)
+            with cached.open("r+b") as stream:
+                first_byte=stream.read(1)
+                stream.seek(0)
+                stream.write(bytes([first_byte[0] ^ 1]))
             assert "cached PHOTON payload fingerprint mismatch" in cmd(
                 "run",packed,"--bundle-cache",cache,success=False).stderr
             cases[architecture]=(source,sidecar,bundle)

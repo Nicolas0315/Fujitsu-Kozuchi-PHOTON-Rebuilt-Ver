@@ -141,7 +141,7 @@ Type a message at `You>` and press Enter to stream the response under `Shino Eng
 ./shino-engine chat .photon/model.photon --device cuda
 ~~~
 
-On first launch, the engine verifies the weights and extracts them to `.photon/bundles` by default. Allow space for an extra copy of the weights. Use `--bundle-cache` to change the cache location.
+On first launch, the engine verifies the weights and extracts them to `.photon/bundles` by default. Each running session also streams and hashes both cached weights into an independent temporary directory, which is removed after the worker exits. Allow disk space for the cache plus one copy per active session. Use a trusted OS temporary location (the account’s private temp directory, or a protected system temp directory). Use `--bundle-cache` to change the cache location.
 
 ## Commands
 

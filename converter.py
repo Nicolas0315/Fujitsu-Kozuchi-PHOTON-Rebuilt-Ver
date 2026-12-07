@@ -296,13 +296,13 @@ def auto_corpus(directory,chunk,maximum,worker,source):
 
 
 def run(args):
-    from bundle import resolve
-    config=resolve(args.bundle,args.bundle_cache)
-    with subprocess.Popen([str(args.worker.resolve()),"run-internal",
-                           str(args.max_tokens),str(args.threads),args.device],
-                          stdin=subprocess.PIPE,encoding="utf-8") as process:
-        process.communicate(json.dumps(config,ensure_ascii=False)+"\n"+sys.stdin.read())
-        return process.returncode
+    from bundle import verified_runtime
+    with verified_runtime(args.bundle,args.bundle_cache) as config:
+        with subprocess.Popen([str(args.worker.resolve()),"run-internal",
+                               str(args.max_tokens),str(args.threads),args.device],
+                              stdin=subprocess.PIPE,encoding="utf-8") as process:
+            process.communicate(json.dumps(config,ensure_ascii=False)+"\n"+sys.stdin.read())
+            return process.returncode
 
 
 def main():
