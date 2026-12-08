@@ -18,7 +18,7 @@ A `.photon` file stores the original GGUF, the hierarchy weights, and the runtim
 - Each entry has a `name`, a byte `offset` relative to the data region, a byte `size`, and a lowercase hexadecimal `sha256` digest. The first offset is `0`. The second is the size of the first payload rounded up to a 4 KiB boundary.
 - The `runtime` field contains a `photon-hiergen-portable-v1` manifest. The values of `source.path` and `hierarchy.weights` are the names of the files inside the container. The entry digests match `hierarchy.source_sha256` and `hierarchy.weights_sha256`, respectively. The size of `base.gguf` matches `source.bytes`.
 
-The container preserves both GGUF payloads byte for byte and ends at the end of the second payload. On first use, the inference CLI validates the `.photon` header, verifies the payloads, extracts them to a local cache, and passes the resolved configuration to the worker on standard input. The worker's inputs are verified again when the cache is reused. The converter writes a single `.photon` file and protects existing output files.
+The container preserves both GGUF payloads byte for byte and ends at the end of the second payload. On first use, the inference CLI validates the `.photon` header, verifies the payloads and extracts them to a local cache. For each run, it copies the exact payload bytes from the cache into a private session directory while checking the entry digests. The worker receives those session paths, which remain available until it exits. The converter writes a single `.photon` file and protects existing output files.
 
 ## 日本語
 
@@ -36,7 +36,7 @@ The container preserves both GGUF payloads byte for byte and ends at the end of 
 - 各要素には `name`、データ領域の先頭からのバイト位置 `offset`、バイト数 `size`、小文字の16進数で表した `sha256` が入ります。最初の `offset` は `0` で、次は最初のデータの長さを4 KiB境界に切り上げた値です。
 - `runtime` は `photon-hiergen-portable-v1` の実行マニフェストです。`source.path` と `hierarchy.weights` は、コンテナ内のファイル名を指します。2つのハッシュはそれぞれ `hierarchy.source_sha256`、`hierarchy.weights_sha256` と一致し、`base.gguf` の長さは `source.bytes` と一致します。
 
-2つのGGUFは元のバイト列のまま格納され、2つ目のデータの末尾がファイルの終端です。推論CLIは初回起動時に `.photon` のヘッダーと収録データを検証し、ローカルキャッシュに展開します。展開先のパスを設定した実行構成を、ワーカーの標準入力に渡します。キャッシュを再利用する場合も収録データに対応するファイルを検証します。変換器は単一の `.photon` ファイルを出力し、同名の既存ファイルは保護します。
+2つのGGUFは元のバイト列のまま格納され、2つ目のデータの末尾がファイルの終端です。推論CLIは初回起動時に `.photon` のヘッダーと収録データを検証し、ローカルキャッシュに展開します。起動ごとにキャッシュから実行専用領域へコピーするバイト列のハッシュを検証し、その専用パスをワーカーに渡します。専用ファイルはワーカー終了まで保持します。変換器は単一の `.photon` ファイルを出力し、同名の既存ファイルは保護します。
 
 ## 简体中文
 
@@ -54,4 +54,4 @@ The container preserves both GGUF payloads byte for byte and ends at the end of 
 - 每项包含 `name`、相对于数据区起点的字节偏移 `offset`、字节数 `size`，以及小写十六进制摘要 `sha256`。第一项的偏移为 `0`，第二项的偏移为第一份数据的长度向上对齐至 4 KiB 边界后的值。
 - `runtime` 字段包含 `photon-hiergen-portable-v1` 运行清单。`source.path` 与 `hierarchy.weights` 指向容器内的文件名。两项摘要分别与 `hierarchy.source_sha256` 和 `hierarchy.weights_sha256` 一致，`base.gguf` 的长度与 `source.bytes` 一致。
 
-容器逐字节保存两份 GGUF，文件在第二份数据的末尾结束。推理命令行在首次启动时验证 `.photon` 文件头和内含数据，并将其解包到本地缓存，再通过标准输入向工作进程传入更新了文件路径的运行配置。复用缓存时也会验证对应文件。转换器输出单个 `.photon` 文件，并保护已有的同名输出文件。
+容器逐字节保存两份 GGUF，文件在第二份数据的末尾结束。推理命令行在首次启动时验证 `.photon` 文件头和内含数据，并将其解包到本地缓存。每次运行时，将缓存文件复制到会话专用目录并校验复制内容的哈希。工作进程使用这些专用路径，文件保留到进程退出。转换器输出单个 `.photon` 文件，并保护已有的同名输出文件。

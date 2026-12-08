@@ -136,7 +136,7 @@ py -3.12 .\shino-engine chat .\.photon\model.photon --device gpu
 ./shino-engine chat .photon/model.photon --device cuda
 ~~~
 
-首次启动会验证权重，并默认解包到 `.photon/bundles`。请预留一份权重所需的额外磁盘空间。用 `--bundle-cache` 修改缓存位置。
+首次启动会验证权重，并默认解包到 `.photon/bundles`。每个会话还会将两份缓存权重边校验边复制到独立的临时目录，工作进程退出后删除。请为缓存和每个运行中的会话各预留一份权重所需的磁盘空间。请使用当前用户专用或受系统保护的临时目录。用 `--bundle-cache` 修改缓存位置。
 
 ## 命令
 

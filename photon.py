@@ -8,7 +8,7 @@ import sys
 from gguf import GGUFReader, GGUFValueType
 from template_worker import MAX_PATTERN, render_bounded
 
-from bundle import resolve
+from bundle import verified_runtime
 from converter import DEFAULT_WORKER
 
 
@@ -117,9 +117,9 @@ def chat_command(argv):
     parser.add_argument("--prompt")
     parser.add_argument("--bundle-cache",type=Path,default=Path(".photon/bundles"))
     args=parser.parse_args(argv)
-    config=resolve(args.bundle,args.bundle_cache)
-    render=chat_template(Path(config["source"]["path"]))
-    chat(args.worker,config,args.context,args.device,args.threads,args.max_tokens,args.prompt,render)
+    with verified_runtime(args.bundle,args.bundle_cache) as config:
+        render=chat_template(Path(config["source"]["path"]))
+        chat(args.worker,config,args.context,args.device,args.threads,args.max_tokens,args.prompt,render)
     return 0
 
 

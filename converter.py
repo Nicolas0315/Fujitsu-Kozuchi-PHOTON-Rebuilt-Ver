@@ -303,15 +303,24 @@ def prefix_scale(value):
 
 
 def run(args):
-    from bundle import resolve
-    config=resolve(args.bundle,args.bundle_cache)
-    command = [str(args.worker.resolve()), "run-internal", str(args.max_tokens), str(args.threads), args.device]
-    if args.prefix_scale is not None:
-        command.append(str(args.prefix_scale))
-    with subprocess.Popen(command,
-                          stdin=subprocess.PIPE,encoding="utf-8") as process:
-        process.communicate(json.dumps(config,ensure_ascii=False)+"\n"+sys.stdin.read())
-        return process.returncode
+    from bundle import verified_runtime
+    with verified_runtime(args.bundle,args.bundle_cache) as config:
+        command = [str(args.worker.resolve()), "run-internal", str(args.max_tokens), str(args.threads), args.device]
+        if args.prefix_scale is not None:
+            command.append(str(args.prefix_scale))
+        with subprocess.Popen(command, stdin=subprocess.PIPE, encoding="utf-8") as process:
+            try:
+                process.communicate(json.dumps(config,ensure_ascii=False)+"\n"+sys.stdin.read())
+            except BaseException:
+                if process.poll() is None:
+                    process.terminate()
+                    try:
+                        process.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
+                        process.wait()
+                raise
+            return process.returncode
 
 
 def main():

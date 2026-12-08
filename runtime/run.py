@@ -22,29 +22,29 @@ def main():
     parser.add_argument("--cache", type=Path, default=Path(".photon/bundles"))
     args = parser.parse_args()
 
-    from bundle import resolve
+    from bundle import verified_runtime
 
     try:
         if args.bundle.suffix.lower() != ".photon":
             raise ValueError("expected a .photon bundle")
         expected = json.loads((ROOT / "inkling-profile.json").read_text())
-        model = resolve(args.bundle, args.cache)
-        for section in ("source", "hierarchy"):
-            for key, value in expected[section].items():
-                if model[section].get(key) != value:
-                    raise ValueError(f"Inkling bundle does not match the runtime profile: {section}.{key}")
-        config = {**expected, "source": model["source"], "hierarchy": model["hierarchy"]}
-        engine = args.engine.resolve()
-        libraries = [engine / "bin-unlock-parallel", engine / "cuda/lib"]
-        env = {
-            **os.environ,
-            "LD_LIBRARY_PATH": ":".join(map(str, libraries)),
-            "LD_PRELOAD": str(args.shim.resolve(strict=True)),
-        }
-        with tempfile.TemporaryDirectory() as temporary:
-            manifest = Path(temporary) / "manifest.json"
-            manifest.write_text(json.dumps(config) + "\n")
-            return subprocess.run([args.worker.resolve(strict=True), manifest], env=env).returncode
+        with verified_runtime(args.bundle, args.cache) as model:
+            for section in ("source", "hierarchy"):
+                for key, value in expected[section].items():
+                    if model[section].get(key) != value:
+                        raise ValueError(f"Inkling bundle does not match the runtime profile: {section}.{key}")
+            config = {**expected, "source": model["source"], "hierarchy": model["hierarchy"]}
+            engine = args.engine.resolve()
+            libraries = [engine / "bin-unlock-parallel", engine / "cuda/lib"]
+            env = {
+                **os.environ,
+                "LD_LIBRARY_PATH": ":".join(map(str, libraries)),
+                "LD_PRELOAD": str(args.shim.resolve(strict=True)),
+            }
+            with tempfile.TemporaryDirectory() as temporary:
+                manifest = Path(temporary) / "manifest.json"
+                manifest.write_text(json.dumps(config) + "\n")
+                return subprocess.run([args.worker.resolve(strict=True), manifest], env=env).returncode
     except (OSError, ValueError, TypeError, KeyError) as error:
         parser.exit(1, f"shino-engine runtime: {error}\n")
 
