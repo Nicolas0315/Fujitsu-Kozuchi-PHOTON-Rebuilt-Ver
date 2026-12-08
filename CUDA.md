@@ -20,7 +20,7 @@ git clone https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver.git PHO
 cd PHOTON-Rebuilt
 python3 -m venv .venv
 . .venv/bin/activate
-python -m pip install numpy jinja2
+python -m pip install numpy jinja2 psutil
 
 git clone https://github.com/ggml-org/llama.cpp.git ../llama.cpp
 git -C ../llama.cpp checkout --detach 527b67126edabbaec810786ef4ffa98046f6e7b0

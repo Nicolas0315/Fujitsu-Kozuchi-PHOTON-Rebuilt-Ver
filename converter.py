@@ -295,13 +295,31 @@ def auto_corpus(directory,chunk,maximum,worker,source):
     return directory/"train.jsonl",directory/"validation.jsonl"
 
 
+def prefix_scale(value):
+    scale = float(value)
+    if not 0.0 <= scale <= 1.0:
+        raise argparse.ArgumentTypeError("prefix scale must be finite and between 0 and 1")
+    return scale
+
+
 def run(args):
     from bundle import verified_runtime
     with verified_runtime(args.bundle,args.bundle_cache) as config:
-        with subprocess.Popen([str(args.worker.resolve()),"run-internal",
-                               str(args.max_tokens),str(args.threads),args.device],
-                              stdin=subprocess.PIPE,encoding="utf-8") as process:
-            process.communicate(json.dumps(config,ensure_ascii=False)+"\n"+sys.stdin.read())
+        command = [str(args.worker.resolve()), "run-internal", str(args.max_tokens), str(args.threads), args.device]
+        if args.prefix_scale is not None:
+            command.append(str(args.prefix_scale))
+        with subprocess.Popen(command, stdin=subprocess.PIPE, encoding="utf-8") as process:
+            try:
+                process.communicate(json.dumps(config,ensure_ascii=False)+"\n"+sys.stdin.read())
+            except BaseException:
+                if process.poll() is None:
+                    process.terminate()
+                    try:
+                        process.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
+                        process.wait()
+                raise
             return process.returncode
 
 
@@ -332,6 +350,8 @@ def main():
     start.add_argument("bundle",type=Path)
     start.add_argument("--bundle-cache",type=Path,default=Path(".photon/bundles"))
     start.add_argument("--device",choices=("cpu","cuda","gpu"),default="cpu")
+    start.add_argument("--prefix-scale", type=prefix_scale, metavar="0..1",
+                       help="Scale HierGen prefix embeddings for this run (default 1; 0 keeps zero-valued slots)")
     start.add_argument("--threads",type=int,default=4)
     start.add_argument("--max-tokens",type=int,default=128)
     args=parser.parse_args()

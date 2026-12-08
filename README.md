@@ -24,6 +24,13 @@ Known issues:
 
 Pull requests that fix these issues are welcome.
 
+Chat compiles and renders each model-provided Jinja template in a separate process.
+The template source is limited to 256 KiB, rendered UTF-8 output to 4 MiB, and
+the subprocess has a five-second deadline. Its resident memory is sampled every
+10 ms with a 256 MiB threshold; temporary peaks between samples are possible.
+Linux additionally enforces a 256 MiB address-space limit. Models without a
+chat template use the worker's normal message formatting.
+
 ## Linux setup (CPU)
 
 Install Git, CMake 3.20 or later, a C/C++17 toolchain with `gcc` and `g++`, and Python 3.11 or later with `venv`. Then clone this repository and build the converter and Shino Engine's native worker with the same llama.cpp revision.
@@ -33,7 +40,7 @@ git clone https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver.git PHO
 cd PHOTON-Rebuilt
 python3 -m venv ../photon-venv
 . ../photon-venv/bin/activate
-python -m pip install numpy jinja2
+python -m pip install numpy jinja2 psutil
 
 git clone https://github.com/ggml-org/llama.cpp.git ../llama.cpp
 git -C ../llama.cpp checkout 527b67126edabbaec810786ef4ffa98046f6e7b0
@@ -74,7 +81,7 @@ Install Python 3.12 with the `py` launcher, Git, CMake 3.20 or later, and Visual
 ~~~powershell
 git clone https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver.git PHOTON-Rebuilt
 Set-Location PHOTON-Rebuilt
-py -3.12 -m pip install numpy jinja2
+py -3.12 -m pip install numpy jinja2 psutil
 git clone https://github.com/ggml-org/llama.cpp.git ..\llama.cpp
 git -C ..\llama.cpp checkout 527b67126edabbaec810786ef4ffa98046f6e7b0
 py -3.12 -m pip install ..\llama.cpp\gguf-py
@@ -161,6 +168,19 @@ On first launch, the engine verifies the weights and extracts them to `.photon/b
 | `/exit` / `/quit` | Exit the chat |
 
 [PHOTON file format](PHOTON-FORMAT.md) · [CUDA runtime for JSON Lines applications](runtime/)
+
+## Measure the effect of the HierGen prefix
+
+For a controlled CPU experiment, run the boundary diagnostic at each scale using the same Qwen-Instruct GGUF, bundle, and llama-simple executable:
+
+```sh
+for scale in 0 0.25 0.5 1; do
+  python tests/reading_comparison.py model.gguf model.photon --llama-simple /path/to/llama-simple \
+    --suite boundary --prefix-scale "$scale" > "boundary-$scale.jsonl"
+done
+```
+
+The scale multiplies the embeddings supplied by the parent hierarchy at each transition. A scale of 1 reproduces normal inference. At 0, the prefix slots still consume positions and attention uses zero-valued input embeddings. Compare exact answers and first generated token IDs separately to distinguish answer recovery from a change in early stopping. For one prompt, use `python converter.py run model.photon --prefix-scale 0.5` with the prompt on stdin.
 
 ## Download a sample PHOTON model
 
