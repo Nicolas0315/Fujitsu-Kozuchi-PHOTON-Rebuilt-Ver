@@ -30,6 +30,12 @@ class TemplateBudgetTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "memory budget"):
             render_bounded("hello", {}, [], max_memory=1)
 
+    def test_template_diagnostics_are_preserved_and_bounded(self):
+        with self.assertRaisesRegex(ValueError, "unsupported role"):
+            render_bounded("{{ raise_exception('unsupported role') }}", {}, [])
+        with self.assertRaisesRegex(ValueError, "TemplateSyntaxError"):
+            render_bounded("{% if %}", {}, [])
+
 
 if __name__ == "__main__":
     unittest.main()

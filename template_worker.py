@@ -11,6 +11,7 @@ import time
 MAX_PATTERN = 256 * 1024
 MAX_OUTPUT = 4 * 1024 * 1024
 MAX_MEMORY = 256 * 1024 * 1024
+MAX_DIAGNOSTIC = 512
 TIMEOUT = 5.0
 
 
@@ -26,9 +27,10 @@ def render_bounded(pattern, extra, history, *, max_output=MAX_OUTPUT, max_memory
         raise ValueError("chat history exceeds the template input budget")
     payload = json.dumps([pattern, extra, history], ensure_ascii=False).encode("utf-8")
     deadline = time.monotonic() + timeout
-    command = [sys.executable, "-I", str(Path(__file__).resolve()), str(max_output), str(max_memory)]
+    # Use -E -P rather than -I so user site-packages remain importable without trusting CWD/PYTHONPATH.
+    command = [sys.executable, "-E", "-P", str(Path(__file__).resolve()), str(max_output), str(max_memory)]
     with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                          stderr=subprocess.DEVNULL) as child:
+                          stderr=subprocess.PIPE) as child:
         with ThreadPoolExecutor(max_workers=1) as pool:
             # Supervise while stdin is written, including on Windows where pipe writes may block.
             io = pool.submit(child.communicate, payload)
@@ -48,7 +50,7 @@ def render_bounded(pattern, extra, history, *, max_output=MAX_OUTPUT, max_memory
             finally:
                 if not io.done() and child.poll() is None:
                     child.kill()
-            output, _ = io.result()
+            output, err = io.result()
             if time.monotonic() > deadline:
                 raise ValueError("chat template exceeded its time budget")
     if child.returncode == 2:
@@ -56,6 +58,9 @@ def render_bounded(pattern, extra, history, *, max_output=MAX_OUTPUT, max_memory
     if child.returncode == 3:
         raise ValueError("chat template exceeded its memory budget")
     if child.returncode or len(output) > max_output:
+        detail = err[:MAX_DIAGNOSTIC].decode("utf-8", "replace").strip() if err else ""
+        if detail:
+            raise ValueError(f"chat template rendering failed: {detail}")
         raise ValueError("chat template rendering failed")
     return output.decode("utf-8")
 
@@ -101,3 +106,7 @@ if __name__ == "__main__":
         sys.exit(worker(int(sys.argv[1]), int(sys.argv[2])))
     except MemoryError:
         sys.exit(3)
+    except Exception as exc:
+        message = f"{type(exc).__name__}: {exc}".encode("utf-8", "replace")[:MAX_DIAGNOSTIC]
+        sys.stderr.buffer.write(message)
+        sys.exit(1)
