@@ -1,15 +1,12 @@
 """Convert GGUF models and run .photon bundles with Shino Engine."""
 import argparse
 import codecs
-from datetime import datetime
 import json
 from pathlib import Path
-import re
 import subprocess
 import sys
-from gguf import GGUFReader
-from jinja2.sandbox import ImmutableSandboxedEnvironment
-from jinja2 import TemplateError
+from gguf import GGUFReader, GGUFValueType
+from template_worker import MAX_PATTERN, render_bounded
 
 from bundle import resolve
 from converter import DEFAULT_WORKER
@@ -20,32 +17,30 @@ def chat_template(source):
     field=reader.get_field("tokenizer.chat_template")
     if field is None:
         return None
-    pattern=field.contents()
-    if not isinstance(pattern,str):
+    if field.types != [GGUFValueType.STRING]:
         raise ValueError("the GGUF's default chat template must be a string")
-    environment=ImmutableSandboxedEnvironment()
-    def raise_exception(message):
-        raise ValueError(message)
-    environment.globals.update(raise_exception=raise_exception,
-                               strftime_now=lambda fmt:datetime.now().strftime(fmt))
-    pattern=re.sub(r"\{%-?\s*(?:end)?generation\s*-?%\}","",pattern)
-    template=environment.from_string(pattern)
+    if field.parts[-1].nbytes > MAX_PATTERN:
+        raise ValueError("chat template exceeds its source budget")
+    pattern=field.contents()
     extra={}
     for token in ("bos","eos"):
         field=reader.get_field(f"tokenizer.ggml.{token}_token_id")
         if field is not None and f"{token}_token" in pattern:
             vocabulary=reader.get_field("tokenizer.ggml.tokens")
             if vocabulary is not None:
-                extra[f"{token}_token"]=vocabulary.contents(int(field.contents()))
-    architecture=reader.get_field("general.architecture").contents()
-    if architecture=="inkling2_loop":
+                if field.types != [GGUFValueType.UINT32] or vocabulary.types != [GGUFValueType.ARRAY, GGUFValueType.STRING]:
+                    raise ValueError("invalid chat template token metadata")
+                index=int(field.contents())
+                if index >= len(vocabulary.data) or vocabulary.parts[vocabulary.data[index]].nbytes > MAX_PATTERN:
+                    raise ValueError("invalid chat template token")
+                extra[f"{token}_token"]=vocabulary.contents(index)
+    architecture=reader.get_field("general.architecture")
+    if architecture is None or architecture.types != [GGUFValueType.STRING] or architecture.parts[-1].nbytes > MAX_PATTERN:
+        raise ValueError("invalid chat template architecture")
+    if architecture.contents()=="inkling2_loop":
         extra["reasoning_effort"]="none"
     def render(history):
-        text=template.render(messages=history,tools=[],documents=[],
-                add_generation_prompt=True,enable_thinking=False,**extra)
-        if architecture=="inkling2_loop" and text.endswith("<|end_message|>"):
-            text+="<|message_model|><|content_text|>"
-        return text
+        return render_bounded(pattern,extra,history)
     return render
 
 
@@ -132,7 +127,7 @@ def main():
     if sys.argv[1:2]==["chat"]:
         try:
             return chat_command(sys.argv[2:])
-        except (OSError,ValueError,TypeError,KeyError,RuntimeError,EOFError,TemplateError,KeyboardInterrupt) as error:
+        except (OSError,ValueError,TypeError,KeyError,RuntimeError,EOFError,KeyboardInterrupt) as error:
             print(f"shino-engine: {error}",file=sys.stderr)
             return 1
     parser=argparse.ArgumentParser(description=__doc__)

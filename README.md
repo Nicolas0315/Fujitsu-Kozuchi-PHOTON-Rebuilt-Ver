@@ -24,6 +24,13 @@ Known issues:
 
 Pull requests that fix these issues are welcome.
 
+Chat compiles and renders each model-provided Jinja template in a separate process.
+The template source is limited to 256 KiB, rendered UTF-8 output to 4 MiB, and
+the subprocess has a five-second deadline. Its resident memory is sampled every
+10 ms with a 256 MiB threshold; temporary peaks between samples are possible.
+Linux additionally enforces a 256 MiB address-space limit. Models without a
+chat template use the worker's normal message formatting.
+
 ## Linux setup (CPU)
 
 Install Git, CMake 3.20 or later, a C/C++17 toolchain with `gcc` and `g++`, and Python 3.11 or later with `venv`. Then clone this repository and build the converter and Shino Engine's native worker with the same llama.cpp revision.
@@ -33,7 +40,7 @@ git clone https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver.git PHO
 cd PHOTON-Rebuilt
 python3 -m venv ../photon-venv
 . ../photon-venv/bin/activate
-python -m pip install numpy jinja2
+python -m pip install numpy jinja2 psutil
 
 git clone https://github.com/ggml-org/llama.cpp.git ../llama.cpp
 git -C ../llama.cpp checkout 527b67126edabbaec810786ef4ffa98046f6e7b0
@@ -74,7 +81,7 @@ Install Python 3.12 with the `py` launcher, Git, CMake 3.20 or later, and Visual
 ~~~powershell
 git clone https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver.git PHOTON-Rebuilt
 Set-Location PHOTON-Rebuilt
-py -3.12 -m pip install numpy jinja2
+py -3.12 -m pip install numpy jinja2 psutil
 git clone https://github.com/ggml-org/llama.cpp.git ..\llama.cpp
 git -C ..\llama.cpp checkout 527b67126edabbaec810786ef4ffa98046f6e7b0
 py -3.12 -m pip install ..\llama.cpp\gguf-py

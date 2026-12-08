@@ -33,7 +33,7 @@ git clone https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver.git PHO
 cd PHOTON-Rebuilt
 python3 -m venv ../photon-venv
 . ../photon-venv/bin/activate
-python -m pip install numpy jinja2
+python -m pip install numpy jinja2 psutil
 
 git clone https://github.com/ggml-org/llama.cpp.git ../llama.cpp
 git -C ../llama.cpp checkout 527b67126edabbaec810786ef4ffa98046f6e7b0
@@ -69,7 +69,7 @@ Python 3.12と `py` ランチャー、Git、CMake 3.20以降、Visual Studio Bui
 ~~~powershell
 git clone https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver.git PHOTON-Rebuilt
 Set-Location PHOTON-Rebuilt
-py -3.12 -m pip install numpy jinja2
+py -3.12 -m pip install numpy jinja2 psutil
 git clone https://github.com/ggml-org/llama.cpp.git ..\llama.cpp
 git -C ..\llama.cpp checkout 527b67126edabbaec810786ef4ffa98046f6e7b0
 py -3.12 -m pip install ..\llama.cpp\gguf-py
